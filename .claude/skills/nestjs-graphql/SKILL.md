@@ -18,7 +18,7 @@ A user has a handful of accounts, and the client renders the whole wallet
 on one screen, so every client query asks for the user together with
 accounts, transactions and monthly stats. Keep the read path simple:
 
-- `UserService.getUser(name)` loads the whole aggregate in one Prisma call:
+- `UserService.findUser(name)` loads the whole aggregate in one Prisma call:
   `findFirst` with `include` for `accounts` and, for each account, both
   `incoming` and `outgoing` transactions. `balance`, `available` and
   `monthlyStats` are computed in TypeScript from those loaded rows, and the
