@@ -3,6 +3,7 @@ import { User } from "../user/user.model.js";
 import { Account } from "../account/account.model.js";
 import { TransactionStatus } from "../generated/prisma/client.js";
 import { Transaction } from "../transaction/transaction.model.js";
+import { groupByMonth } from "../util/helpers.js";
 
 @ObjectType()
 export class UserBalanceDto extends OmitType(User, ['accounts'] as const) {
@@ -39,8 +40,8 @@ export class AccountDto extends OmitType(Account, ['user', 'outgoing', 'incoming
     @Field(() => [TransactionDto])
     transactions?: TransactionDto[];
 
-    @Field(() => [MonthlyStat])
-    monthlyStats?: MonthlyStat[];
+    @Field(() => MonthlyStat)
+    monthlyStats?: MonthlyStat;
 
     static fromEntity(account: any) {
         const dto = new AccountDto();
@@ -59,6 +60,11 @@ export class AccountDto extends OmitType(Account, ['user', 'outgoing', 'incoming
 
             dto.balance = income - expenses;
             dto.available = Math.max(income - expenses, 0);
+
+            dto.monthlyStats = MonthlyStat.fromEntity(
+                incoming.map((tran) => TransactionDto.fromEntity(tran)), 
+                outgoing.map((tran) => TransactionDto.fromEntity(tran))
+            );
         }
 
         return dto;
@@ -86,11 +92,28 @@ export class MonthlyStat {
     expense!: number;
     count!: number;
 
-    constructor(month: Month, income: number, expense: number, count: number) {
-        this.month = month;
-        this.income = income;
-        this.expense = expense;
-        this.count = count;
+    static fromEntity(incoming: TransactionDto[], outgoing: TransactionDto[]) {
+        const stat = new MonthlyStat();
+
+        const incomingByMonth = groupByMonth(incoming);
+        const outgoingByMonth = groupByMonth(outgoing);
+
+        const months = Object.keys(Month).filter((key) => Number.isNaN(Number(key))).map((key) => Month[key as keyof typeof Month]);
+        for (const month of months) {
+            const monthKey = String(month);
+
+            const currentIncoming = incomingByMonth[monthKey] ?? [];
+            const currentOutgoing = outgoingByMonth[monthKey] ?? [];
+
+            if (currentIncoming.length > 0 || currentOutgoing.length > 0) {
+                stat.month = month;
+                stat.income = currentIncoming.map((tran: any) => Number(tran.amount ?? 0)).reduce((sum, current) => sum + current);
+                stat.expense = currentOutgoing.map((tran: any) => Number(tran.amount ?? 0)).reduce((sum, current) => sum + current);
+                stat.count = currentIncoming.length + currentOutgoing.length;
+            }
+        }
+
+        return stat;
     }
 }
 
